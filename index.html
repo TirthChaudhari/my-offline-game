@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#071b2a"><title>Tidebound Arena</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071b2a;color:#e9fbff;font-family:system-ui,Arial;overflow:hidden;touch-action:none}
+#game{display:block;width:100vw;height:100dvh;background:linear-gradient(#0b3445,#09202d)}
+#hud{position:fixed;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;font-weight:800;text-shadow:0 2px 4px #001}
+.pill{background:#092433dd;border:1px solid #5cc6d2;border-radius:14px;padding:7px 10px;font-size:13px}
+#overlay{position:fixed;inset:0;background:#04131de8;display:flex;align-items:center;justify-content:center;padding:20px}
+.panel{width:min(440px,100%);background:#0c2b3b;border:1px solid #55c5d0;border-radius:22px;padding:22px;box-shadow:0 12px 60px #0009;text-align:center}
+h1{margin:0 0 5px;font-size:32px;color:#8ff4e7;letter-spacing:1px}.sub{color:#b7dce3;font-size:14px;line-height:1.5}
+button{border:0;border-radius:14px;padding:13px 18px;font-weight:900;font-size:16px;background:#79efcf;color:#06232c;margin:7px;min-width:120px}
+button.secondary{background:#23566a;color:#eaffff;border:1px solid #6bb9c4}
+#controls{position:fixed;bottom:16px;left:0;right:0;display:none;justify-content:space-between;padding:0 18px;align-items:end;pointer-events:none}
+.pad{display:grid;grid-template-columns:48px 48px 48px;grid-template-rows:48px 48px 48px;gap:3px;pointer-events:auto}
+.pad button,.attack{min-width:0;margin:0;padding:0;background:#16465bcc;color:white;border:1px solid #8ce8e8;border-radius:13px;font-size:20px;touch-action:none}
+.pad .up{grid-column:2}.pad .left{grid-column:1;grid-row:2}.pad .down{grid-column:2;grid-row:2}.pad .right{grid-column:3;grid-row:2}
+.attack{width:82px;height:82px;border-radius:50%;background:#c65d39dd;font-size:14px}
+#hint{position:fixed;bottom:8px;left:0;right:0;text-align:center;color:#c5edf1;font-size:11px;pointer-events:none}
+@media(min-width:800px){#controls{opacity:.7}}
+</style></head><body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="pill" id="hp">❤ 100</div><div class="pill" id="wave">WAVE 1</div><div class="pill" id="coins">✦ 0</div></div>
+<div id="controls"><div class="pad"><button class="up" data-k="up">▲</button><button class="left" data-k="left">◀</button><button class="down" data-k="down">▼</button><button class="right" data-k="right">▶</button></div><button class="attack" id="attack">TIDE<br>BLAST</button></div>
+<div id="hint">Move: WASD / arrow keys · Attack: Space · Survive the waves</div>
+<div id="overlay"><div class="panel" id="panel"><h1>TIDEBOUND<br>ARENA</h1><p class="sub">An original offline hero-survival brawler. Defeat sea raiders, collect tide shards and survive increasingly dangerous waves.</p><p class="sub">Choose your champion:</p><div><button onclick="start('coral')">CORAL<br><small>Balanced</small></button><button onclick="start('volt')">VOLT<br><small>Fast</small></button><button onclick="start('brute')">BRUTE<br><small>Heavy</small></button></div><p class="sub">No internet, account or server required.</p></div></div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');let W,H,scale=1;
+function resize(){W=c.width=innerWidth*devicePixelRatio;H=c.height=innerHeight*devicePixelRatio;scale=devicePixelRatio;ctx.setTransform(scale,0,0,scale,0,0);W=innerWidth;H=innerHeight}addEventListener('resize',resize);resize();
+let running=false,hero,foes=[],shots=[],bits=[],keys={},wave=1,coins=0,kills=0,spawn=0,last=0,chosen='coral',attackCD=0;
+const colors={coral:'#ff9478',volt:'#7df5f0',brute:'#e9c36d'};
+function start(type){chosen=type;hero={x:W/2,y:H/2,r:type==='brute'?19:15,hp:100,max:100,speed:type==='volt'?3.7:type==='brute'?2.35:2.9,damage:type==='brute'?28:type==='volt'?13:19};foes=[];shots=[];bits=[];wave=1;coins=0;kills=0;spawn=0;running=true;document.getElementById('overlay').style.display='none';document.getElementById('controls').style.display='flex';last=performance.now();requestAnimationFrame(loop)}
+function enemy(){let edge=Math.floor(Math.random()*4),x=edge===0?0:edge===1?W:Math.random()*W,y=edge===2?0:edge===3?H:Math.random()*H;let tank=Math.random()<Math.min(.1+wave*.012,.3);foes.push({x,y,r:tank?18:12,hp:tank?52+wave*4:25+wave*2,speed:(tank?0.65:1.05)+wave*.035,damage:tank?15:8,tank})}
+function blast(){if(!running||attackCD>0)return;attackCD=chosen==='volt'?260:chosen==='brute'?650:450;let targets=foes.filter(e=>Math.hypot(e.x-hero.x,e.y-hero.y)<(chosen==='brute'?130:105)).sort((a,b)=>Math.hypot(a.x-hero.x,a.y-hero.y)-Math.hypot(b.x-hero.x,b.y-hero.y)).slice(0,chosen==='volt'?3:chosen==='brute'?5:4);targets.forEach(e=>{e.hp-=hero.damage;bits.push({x:e.x,y:e.y,t:18});if(e.hp<=0){coins+=e.tank?4:2;kills++;bits.push({x:e.x,y:e.y,t:30,coin:true})}});foes=foes.filter(e=>e.hp>0)}
+function loop(now){if(!running)return;let dt=Math.min(32,now-last);last=now;let f=dt/16.67;attackCD=Math.max(0,attackCD-dt);
+let dx=(keys.right?1:0)-(keys.left?1:0)+(keys.d?1:0)-(keys.a?1:0),dy=(keys.down?1:0)-(keys.up?1:0)+(keys.s?1:0)-(keys.w?1:0),len=Math.hypot(dx,dy)||1;hero.x=Math.max(18,Math.min(W-18,hero.x+dx/len*hero.speed*f));hero.y=Math.max(60,Math.min(H-18,hero.y+dy/len*hero.speed*f));
+spawn+=dt;if(spawn>Math.max(280,1050-wave*55)){enemy();spawn=0}
+foes.forEach(e=>{let a=Math.atan2(hero.y-e.y,hero.x-e.x);e.x+=Math.cos(a)*e.speed*f;e.y+=Math.sin(a)*e.speed*f;if(Math.hypot(hero.x-e.x,hero.y-e.y)<hero.r+e.r){hero.hp-=e.damage*.012*f}});
+if(hero.hp<=0){hero.hp=0;end(false)}
+if(kills>=wave*7){wave++;hero.hp=Math.min(hero.max,hero.hp+14);coins+=5}
+ctx.clearRect(0,0,W,H);ctx.fillStyle='#0b3445';ctx.fillRect(0,0,W,H);
+ctx.strokeStyle='#155064';ctx.lineWidth=1;for(let x=0;x<W;x+=44){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}for(let y=0;y<H;y+=44){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ctx.fillStyle='#1a6370';ctx.globalAlpha=.18;for(let i=0;i<5;i++){ctx.beginPath();ctx.arc((i*173+now*.012)%(W+120)-60,(i*97)%H,45,0,7);ctx.fill()}ctx.globalAlpha=1;
+foes.forEach(e=>{ctx.fillStyle=e.tank?'#b88b55':'#d75f58';ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(e.x-e.r,e.y-e.r-7,e.r*2,3);ctx.fillStyle='#72f2bb';ctx.fillRect(e.x-e.r,e.y-e.r-7,e.r*2*Math.max(0,e.hp/(e.tank?60+wave*4:27+wave*2)),3)});
+bits=bits.filter(b=>--b.t>0);bits.forEach(b=>{ctx.fillStyle=b.coin?'#ffe17b':'#8df8ef';ctx.globalAlpha=b.t/30;ctx.beginPath();ctx.arc(b.x,b.y,b.coin?5:3,0,7);ctx.fill()});ctx.globalAlpha=1;
+ctx.fillStyle=colors[chosen];ctx.beginPath();ctx.arc(hero.x,hero.y,hero.r,0,7);ctx.fill();ctx.strokeStyle='#eaffff';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#082331';ctx.beginPath();ctx.arc(hero.x+5,hero.y-3,3,0,7);ctx.fill();
+document.getElementById('hp').textContent='❤ '+Math.ceil(hero.hp);document.getElementById('wave').textContent='WAVE '+wave+' · KOs '+kills;document.getElementById('coins').textContent='✦ '+coins;
+requestAnimationFrame(loop)}
+function end(win){running=false;document.getElementById('controls').style.display='none';document.getElementById('overlay').style.display='flex';document.getElementById('panel').innerHTML=`<h1>${win?'VICTORY':'WAVE ENDED'}</h1><p class="sub">You reached wave ${wave} and defeated ${kills} raiders.<br>Collected ✦ ${coins} tide shards.</p><button onclick="start('${chosen}')">PLAY AGAIN</button><button class="secondary" onclick="location.reload()">MAIN MENU</button>`}
+addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[{arrowup:'up',arrowdown:'down',arrowleft:'left',arrowright:'right',' ':'attack'}[k]||k]=true;if(k===' ')blast()});
+addEventListener('keyup',e=>{let k=e.key.toLowerCase();keys[{arrowup:'up',arrowdown:'down',arrowleft:'left',arrowright:'right'}[k]||k]=false});
+document.querySelectorAll('[data-k]').forEach(b=>{let k=b.dataset.k; b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+document.getElementById('attack').addEventListener('pointerdown',e=>{e.preventDefault();blast()});
+</script></body></html>
